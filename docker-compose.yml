@@ -11,7 +11,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fintrace"]
+      test: ["CMD-SHELL", "pg_isready -U fintrace -d fintrace_db"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -48,7 +48,7 @@ services:
 
   backend:
     image: python:3.11-slim
-    working_dir: /app
+    working_dir: /app/backend
     volumes:
       - ./:/app
     ports:
@@ -68,7 +68,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: bash -c "pip install -r backend/requirements.txt && uvicorn backend.app.main:app --host 0.0.0.0 --port 3001 --reload"
+    command: bash -c "pip install -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 3001 --reload"
 
   frontend:
     image: node:18

@@ -1,4 +1,5 @@
 from sqlmodel import SQLModel, Field
+from sqlalchemy import Column, JSON
 from typing import Optional, List
 from datetime import datetime
 
@@ -16,7 +17,7 @@ class AnalysisPattern(SQLModel, table=True):
     pattern_description: Optional[str] = Field(default=None)
     
     # Pattern Configuration
-    pattern_config: dict = Field(default={}, sa_column_kwargs={"type": "JSON"})
+    pattern_config: dict = Field(default={}, sa_column=Column(JSON))
     
     # Learning Metrics
     detection_count: int = Field(default=0)  # How many times this pattern was detected
