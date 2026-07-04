@@ -1,0 +1,58 @@
+{
+  "name": "InvestigationEntity",
+  "type": "object",
+  "properties": {
+    "investigation_id": {
+      "type": "string"
+    },
+    "entity_type": {
+      "type": "string",
+      "enum": [
+        "person",
+        "organization",
+        "account",
+        "upi_id",
+        "phone",
+        "email",
+        "pan",
+        "ifsc",
+        "merchant"
+      ]
+    },
+    "canonical_name": {
+      "type": "string"
+    },
+    "alternate_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "linked_accounts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risk_score": {
+      "type": "number",
+      "default": 0
+    },
+    "transaction_count": {
+      "type": "number",
+      "default": 0
+    },
+    "total_amount": {
+      "type": "number",
+      "default": 0
+    },
+    "identifiers": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "investigation_id",
+    "entity_type",
+    "canonical_name"
+  ]
+}

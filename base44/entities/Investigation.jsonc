@@ -1,0 +1,97 @@
+{
+  "name": "Investigation",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "case_reference": {
+      "type": "string"
+    },
+    "investigation_type": {
+      "type": "string",
+      "enum": [
+        "fraud",
+        "money_laundering",
+        "cybercrime",
+        "audit",
+        "compliance",
+        "terrorist_funding",
+        "other"
+      ],
+      "default": "fraud"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "created",
+        "uploading",
+        "processing",
+        "parsing",
+        "analyzing",
+        "completed",
+        "failed",
+        "archived"
+      ],
+      "default": "created"
+    },
+    "risk_score": {
+      "type": "number",
+      "default": 0
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": [
+        "low",
+        "moderate",
+        "elevated",
+        "high",
+        "critical"
+      ],
+      "default": "low"
+    },
+    "target_entities": {
+      "type": "string"
+    },
+    "total_transactions": {
+      "type": "number",
+      "default": 0
+    },
+    "total_amount": {
+      "type": "number",
+      "default": 0
+    },
+    "suspicious_count": {
+      "type": "number",
+      "default": 0
+    },
+    "account_count": {
+      "type": "number",
+      "default": 0
+    },
+    "entity_count": {
+      "type": "number",
+      "default": 0
+    },
+    "date_range_start": {
+      "type": "string",
+      "format": "date"
+    },
+    "date_range_end": {
+      "type": "string",
+      "format": "date"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "analysis_duration_ms": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "title"
+  ]
+}

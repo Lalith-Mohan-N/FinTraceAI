@@ -1,0 +1,42 @@
+{
+  "name": "Report",
+  "type": "object",
+  "properties": {
+    "investigation_id": {
+      "type": "string"
+    },
+    "report_type": {
+      "type": "string",
+      "enum": [
+        "full",
+        "summary",
+        "suspicious_only",
+        "risk_report"
+      ],
+      "default": "full"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "generating",
+        "completed",
+        "failed"
+      ],
+      "default": "pending"
+    },
+    "file_url": {
+      "type": "string"
+    },
+    "summary_text": {
+      "type": "string"
+    },
+    "generated_date": {
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "required": [
+    "investigation_id"
+  ]
+}

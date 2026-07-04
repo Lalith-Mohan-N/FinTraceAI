@@ -1,0 +1,60 @@
+{
+  "name": "Alert",
+  "type": "object",
+  "properties": {
+    "investigation_id": {
+      "type": "string"
+    },
+    "rule_id": {
+      "type": "string"
+    },
+    "rule_name": {
+      "type": "string"
+    },
+    "rule_category": {
+      "type": "string",
+      "enum": [
+        "transaction",
+        "account",
+        "pattern",
+        "relationship"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ]
+    },
+    "confidence": {
+      "type": "number"
+    },
+    "description": {
+      "type": "string"
+    },
+    "supporting_transaction_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "account_id": {
+      "type": "string"
+    },
+    "entity_id": {
+      "type": "string"
+    },
+    "suggested_action": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "investigation_id",
+    "rule_id",
+    "rule_name",
+    "severity"
+  ]
+}

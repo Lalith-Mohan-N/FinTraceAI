@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 213 53% 11%;
+    --foreground: 214 32% 91%;
+    --card: 211 53% 22%;
+    --card-foreground: 214 32% 91%;
+    --popover: 211 53% 18%;
+    --popover-foreground: 214 32% 91%;
+    --primary: 193 100% 50%;
+    --primary-foreground: 213 53% 11%;
+    --secondary: 210 43% 30%;
+    --secondary-foreground: 214 32% 91%;
+    --muted: 211 40% 18%;
+    --muted-foreground: 215 16% 65%;
+    --accent: 193 100% 50%;
+    --accent-foreground: 213 53% 11%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 214 32% 91%;
+    --border: 210 40% 28%;
+    --input: 210 40% 22%;
+    --ring: 193 100% 50%;
+    --radius: 0.25rem;
+    --font-heading: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --chart-1: 193 100% 50%;
+    --chart-2: 142 71% 45%;
+    --chart-3: 38 92% 55%;
+    --chart-4: 0 84% 65%;
+    --chart-5: 280 65% 65%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+}
+
+@layer utilities {
+  .text-accent { color: hsl(var(--primary)); }
+  .bg-panel { background-color: hsl(211 53% 22%); }
+  .bg-panel-light { background-color: hsl(211 53% 27%); }
+  .bg-deep { background-color: hsl(213 53% 11%); }
+  .border-panel { border-color: hsl(210 40% 28%); }
+  .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-track { background: hsl(213 53% 11%); }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: hsl(210 40% 35%); border-radius: 3px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: hsl(210 40% 45%); }
+}

@@ -1,0 +1,79 @@
+{
+  "name": "Statement",
+  "type": "object",
+  "properties": {
+    "investigation_id": {
+      "type": "string"
+    },
+    "file_name": {
+      "type": "string"
+    },
+    "file_url": {
+      "type": "string"
+    },
+    "file_type": {
+      "type": "string",
+      "enum": [
+        "pdf",
+        "csv",
+        "xlsx",
+        "xls",
+        "png",
+        "jpg",
+        "jpeg",
+        "tiff"
+      ]
+    },
+    "file_size": {
+      "type": "number"
+    },
+    "upload_status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "uploaded",
+        "failed"
+      ],
+      "default": "pending"
+    },
+    "parse_status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "parsing",
+        "parsed",
+        "failed"
+      ],
+      "default": "pending"
+    },
+    "account_number": {
+      "type": "string"
+    },
+    "bank_name": {
+      "type": "string"
+    },
+    "statement_period_start": {
+      "type": "string",
+      "format": "date"
+    },
+    "statement_period_end": {
+      "type": "string",
+      "format": "date"
+    },
+    "transaction_count": {
+      "type": "number",
+      "default": 0
+    },
+    "parse_confidence": {
+      "type": "number"
+    },
+    "error_message": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "investigation_id",
+    "file_name",
+    "file_url"
+  ]
+}
