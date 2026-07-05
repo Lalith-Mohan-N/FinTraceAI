@@ -1,5 +1,6 @@
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, List
+from sqlalchemy import Column, JSON
 from datetime import datetime
 
 
@@ -16,10 +17,10 @@ class InvestigationEntity(SQLModel, table=True):
     entity_type: str = Field(max_length=50)  # individual, organization, account, upi, phone, email
     
     # Identifiers
-    linked_accounts: Optional[List[str]] = Field(default=None, sa_column_kwargs={"type": "JSON"})
-    linked_upi_ids: Optional[List[str]] = Field(default=None, sa_column_kwargs={"type": "JSON"})
-    linked_phones: Optional[List[str]] = Field(default=None, sa_column_kwargs={"type": "JSON"})
-    linked_emails: Optional[List[str]] = Field(default=None, sa_column_kwargs={"type": "JSON"})
+    linked_accounts: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
+    linked_upi_ids: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
+    linked_phones: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
+    linked_emails: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
     
     # Statistics
     transaction_count: int = Field(default=0)
@@ -27,7 +28,7 @@ class InvestigationEntity(SQLModel, table=True):
     
     # Risk Assessment
     risk_score: int = Field(default=0, ge=0, le=100)
-    risk_factors: Optional[List[str]] = Field(default=None, sa_column_kwargs={"type": "JSON"})
+    risk_factors: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
     
     # Timestamps
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -46,6 +47,9 @@ class InvestigationEntityCreate(SQLModel):
     linked_upi_ids: Optional[List[str]] = None
     linked_phones: Optional[List[str]] = None
     linked_emails: Optional[List[str]] = None
+    transaction_count: int = 0
+    total_amount: float = 0.0
+    risk_score: int = 0
 
 
 class InvestigationEntityUpdate(SQLModel):

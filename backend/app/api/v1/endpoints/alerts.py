@@ -60,6 +60,21 @@ async def create_alert(
     return db_alert
 
 
+@router.post("/bulk", response_model=List[AlertRead], status_code=status.HTTP_201_CREATED)
+async def create_alerts_bulk(
+    alerts: List[AlertCreate],
+    session: Session = Depends(get_session),
+    current_user: User = Depends(lambda: None)  # TODO: Add proper auth
+):
+    """Bulk create alerts."""
+    db_alerts = [Alert.model_validate(a) for a in alerts]
+    session.add_all(db_alerts)
+    session.commit()
+    for a in db_alerts:
+        session.refresh(a)
+    return db_alerts
+
+
 @router.put("/{alert_id}", response_model=AlertRead)
 async def update_alert(
     alert_id: int,

@@ -13,7 +13,7 @@ class Statement(SQLModel, table=True):
     
     # File Information
     file_name: str = Field(max_length=500)
-    file_path: str = Field(max_length=1000)
+    file_url: str = Field(max_length=1000)
     file_size: int = Field(default=0)
     file_type: str = Field(max_length=50)  # pdf, csv, xlsx, etc.
     
@@ -21,10 +21,14 @@ class Statement(SQLModel, table=True):
     bank_name: Optional[str] = Field(default=None, max_length=255)
     account_number: Optional[str] = Field(default=None, max_length=100)
     account_holder: Optional[str] = Field(default=None, max_length=255)
+    statement_period_start: Optional[str] = Field(default=None, max_length=50)
+    statement_period_end: Optional[str] = Field(default=None, max_length=50)
     
     # Processing Status
     parse_status: str = Field(default="pending", max_length=50)  # pending, processing, parsed, failed
+    upload_status: str = Field(default="uploaded", max_length=50)
     transaction_count: int = Field(default=0)
+    parse_confidence: int = Field(default=0)
     
     # Timestamps
     uploaded_at: datetime = Field(default_factory=datetime.utcnow)
@@ -39,12 +43,28 @@ class Statement(SQLModel, table=True):
 
 class StatementCreate(SQLModel):
     """Schema for statement creation."""
+    investigation_id: int
     file_name: str
-    file_path: str
+    file_url: str
     file_size: int
     file_type: str
     bank_name: Optional[str] = None
     account_number: Optional[str] = None
+    upload_status: Optional[str] = "uploaded"
+    parse_status: Optional[str] = "pending"
+
+class StatementUpdate(SQLModel):
+    """Schema for statement update."""
+    bank_name: Optional[str] = None
+    account_number: Optional[str] = None
+    account_holder: Optional[str] = None
+    parse_status: Optional[str] = None
+    upload_status: Optional[str] = None
+    transaction_count: Optional[int] = None
+    parse_confidence: Optional[int] = None
+    statement_period_start: Optional[str] = None
+    statement_period_end: Optional[str] = None
+    error_message: Optional[str] = None
 
 
 class StatementRead(SQLModel):

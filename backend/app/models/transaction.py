@@ -1,5 +1,6 @@
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, List
+from sqlalchemy import Column, JSON
 from datetime import datetime
 
 
@@ -31,7 +32,7 @@ class Transaction(SQLModel, table=True):
     # Risk & Suspicion
     is_suspicious: bool = Field(default=False)
     risk_score: int = Field(default=0, ge=0, le=100)
-    triggered_rules: Optional[List[str]] = Field(default=None, sa_column_kwargs={"type": "JSON"})
+    triggered_rules: Optional[List[str]] = Field(default=None, sa_column=Column(JSON))
     
     # Timestamps
     created_at: datetime = Field(default_factory=datetime.utcnow)

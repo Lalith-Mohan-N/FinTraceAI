@@ -24,6 +24,9 @@ class Investigation(SQLModel, table=True):
     suspicious_count: int = Field(default=0)
     account_count: int = Field(default=0)
     entity_count: int = Field(default=0)
+    total_amount: float = Field(default=0.0)
+    date_range_start: Optional[str] = Field(default=None, max_length=50)
+    date_range_end: Optional[str] = Field(default=None, max_length=50)
     
     # Timestamps
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -57,6 +60,13 @@ class InvestigationUpdate(SQLModel):
     status: Optional[str] = None
     risk_score: Optional[int] = None
     risk_level: Optional[str] = None
+    total_transactions: Optional[int] = None
+    total_amount: Optional[float] = None
+    suspicious_count: Optional[int] = None
+    account_count: Optional[int] = None
+    entity_count: Optional[int] = None
+    date_range_start: Optional[str] = None
+    date_range_end: Optional[str] = None
 
 
 class InvestigationRead(SQLModel):
@@ -73,6 +83,9 @@ class InvestigationRead(SQLModel):
     suspicious_count: int
     account_count: int
     entity_count: int
+    total_amount: float
+    date_range_start: Optional[str] = None
+    date_range_end: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     completed_at: Optional[datetime] = None

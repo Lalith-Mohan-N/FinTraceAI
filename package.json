@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host",
     "backend:py": "uvicorn backend.app.main:app --reload --port 3001",
     "build": "vite build",
     "lint": "eslint . --quiet",
@@ -62,6 +62,7 @@
     "react": "^18.2.0",
     "react-day-picker": "^8.10.1",
     "react-dom": "^18.2.0",
+    "react-force-graph-2d": "^1.29.1",
     "react-hook-form": "^7.54.2",
     "react-hot-toast": "^2.6.0",
     "react-leaflet": "^4.2.1",

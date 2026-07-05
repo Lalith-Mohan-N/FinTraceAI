@@ -1,5 +1,6 @@
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional
+from sqlalchemy import Column, JSON
 from datetime import datetime
 
 
@@ -18,10 +19,10 @@ class QueryHistory(SQLModel, table=True):
     
     # Response Details
     answer: Optional[str] = Field(default=None)
-    citations: Optional[list] = Field(default=None, sa_column_kwargs={"type": "JSON"})  # List of transaction/alert IDs
+    citations: Optional[list] = Field(default=None, sa_column=Column(JSON))  # List of transaction/alert IDs
     
     # Metadata
-    context_used: Optional[dict] = Field(default=None, sa_column_kwargs={"type": "JSON"})
+    context_used: Optional[dict] = Field(default=None, sa_column=Column(JSON))
     model_used: Optional[str] = Field(default=None, max_length=100)
     tokens_used: Optional[int] = Field(default=None)
     

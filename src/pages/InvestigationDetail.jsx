@@ -2,17 +2,29 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { base44 } from '@/api/apiClient';
 import fintraceClient from '@/api/fintraceClient';
+import ForceGraph2D from 'react-force-graph-2d';
 import {
   Loader2, AlertTriangle, ArrowLeft, Download, FileText, Network, Clock,
   TrendingUp, TrendingDown, Activity, Database, Users,
-  BarChart3, ListOrdered, GitBranch, ShieldAlert, MessageSquare, Send, ThumbsUp, ThumbsDown
+  BarChart3, ListOrdered, GitBranch, ShieldAlert, MessageSquare, Send, ThumbsUp, ThumbsDown,
+  FolderSearch, BrainCircuit, Info
 } from 'lucide-react';
 import {
   BarChart, Bar, PieChart, Pie, Cell, AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ScatterChart, Scatter, ZAxis
 } from 'recharts';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Button } from '@/components/ui/button';
 import { RiskBadge, SeverityBadge, Panel, StatCard } from '@/components/ui/fintrace';
 import { formatINR, formatINRShort, getSeverityColor } from '@/lib/analysisUtils';
+import { exportToCSV, exportToJSON, exportToPDF } from '@/lib/exportUtils';
+import { buildTransferGraph, analyzeGraph, layoutGraph } from '@/lib/graphIntelligence';
+import { generateExplanation } from '@/lib/aiExplainer';
 
 const TABS = [
   { key: 'overview', label: 'Overview', icon: Activity },
@@ -22,7 +34,7 @@ const TABS = [
   { key: 'flow', label: 'Fund Flow', icon: GitBranch },
   { key: 'entities', label: 'Entities', icon: Users },
   { key: 'timeline', label: 'Timeline', icon: Clock },
-  { key: 'query', label: 'AI Query', icon: MessageSquare },
+  { key: 'ai', label: 'AI Summary', icon: BrainCircuit },
   { key: 'report', label: 'Report', icon: FileText },
 ];
 
@@ -59,9 +71,9 @@ export default function InvestigationDetail() {
     })();
   }, [id]);
 
+  // Re-compute chart data, graph intelligence, and AI explanation from loaded data
   const chartData = useMemo(() => {
     if (transactions.length === 0) return null;
-    // Timeline
     const byDate = {};
     transactions.forEach(t => {
       if (!t.date) return;
@@ -71,8 +83,6 @@ export default function InvestigationDetail() {
       byDate[t.date].count++;
     });
     const timeline = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
-
-    // Risk Distribution
     const riskBuckets = [
       { range: '0-20', count: 0, fill: '#10B981' },
       { range: '21-40', count: 0, fill: '#F59E0B' },
@@ -87,92 +97,148 @@ export default function InvestigationDetail() {
       else if (t.risk_score <= 80) riskBuckets[3].count++;
       else riskBuckets[4].count++;
     });
-
-    // Top Suspicious
     const topSuspicious = [...transactions].filter(t => t.is_suspicious).sort((a, b) => b.risk_score - a.risk_score).slice(0, 12);
-
-    // Category
     const catMap = {};
     transactions.forEach(t => { catMap[t.category] = (catMap[t.category] || 0) + t.amount; });
     const categoryData = Object.entries(catMap).map(([name, value]) => ({ name, value }));
-
-    // Hourly
     const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: `${h}:00`, count: 0, amount: 0 }));
     transactions.forEach(t => {
-      const hour = t.time ? parseInt(t.time.split(':')[0], 10) : new Date(t.date || Date.now()).getHours();
+      if (!t.time) return;
+      const hour = parseInt(t.time.split(':')[0], 10);
       if (hour >= 0 && hour < 24) { hourly[hour].count++; hourly[hour].amount += t.amount; }
     });
-
-    // Alert Severity
     const sevMap = { LOW: 0, MEDIUM: 0, HIGH: 0, CRITICAL: 0 };
     alerts.forEach(a => { sevMap[a.severity]++; });
     const severityData = Object.entries(sevMap).map(([name, value]) => ({ name, value, fill: getSeverityColor(name) }));
-
-    // Rule Frequency
     const ruleFreq = {};
     alerts.forEach(a => { ruleFreq[a.rule_name] = (ruleFreq[a.rule_name] || 0) + 1; });
     const ruleFreqData = Object.entries(ruleFreq).map(([rule, count]) => ({ rule: rule.substring(0, 30), count })).sort((a, b) => b.count - a.count).slice(0, 10);
-
-    // Suspicious Scatter
     const scatterData = transactions.filter(t => t.is_suspicious).map(t => ({
-      x: new Date(t.date).getTime(),
-      y: t.risk_score,
-      z: t.amount / 1000,
-      amount: t.amount,
-      desc: t.description,
+      x: new Date(t.date).getTime(), y: t.risk_score, z: t.amount / 1000, amount: t.amount, desc: t.description,
     }));
-
     return { timeline, riskBuckets, topSuspicious, categoryData, hourly, severityData, ruleFreqData, scatterData };
   }, [transactions, alerts]);
+
+  // Graph Intelligence — computed from loaded transactions
+  const graphData = useMemo(() => {
+    if (transactions.length === 0) return null;
+    const graph = buildTransferGraph(transactions);
+    const insights = analyzeGraph(graph, transactions);
+    const laidOut = layoutGraph(insights.nodeInsights, graph.edges, 700, 450);
+    return { graph, insights, laidOut };
+  }, [transactions]);
+
+  // AI Explanation — deterministic narrative from all data
+  const aiExplanation = useMemo(() => {
+    if (transactions.length === 0) return null;
+    return generateExplanation({
+      investigation, analyzedTxns: transactions, alerts, entities,
+      graphInsights: graphData?.insights, statements,
+    });
+  }, [investigation, transactions, alerts, entities, graphData, statements]);
+
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   if (loading) return <div className="flex items-center justify-center h-96"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>;
   if (!investigation) return <div className="text-center text-muted-foreground py-20">Investigation not found</div>;
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link to="/investigations" className="text-muted-foreground hover:text-foreground"><ArrowLeft className="w-4 h-4" /></Link>
-          <div>
-            <h2 className="text-xl font-bold text-foreground">{investigation.title}</h2>
-            <div className="flex items-center gap-3 mt-1">
-              <span className="text-xs text-muted-foreground">{investigation.case_reference || 'No ref'}</span>
-              <span className="text-xs text-muted-foreground">·</span>
-              <span className="text-xs text-muted-foreground capitalize">{investigation.investigation_type?.replace('_', ' ')}</span>
-              <span className="text-xs text-muted-foreground">·</span>
-              <span className="text-xs text-muted-foreground">{new Date(investigation.created_date).toLocaleDateString()}</span>
+    <div className="mx-auto flex h-[calc(100vh-7rem)] bg-background min-w-0">
+      {/* Vertical Navigation Sidebar */}
+      <div className={`transition-all duration-300 border-r border-border overflow-y-auto flex-shrink-0 ${isSidebarOpen ? 'w-52 mr-4' : 'w-12 mr-3'}`}>
+        <div className="flex items-center justify-between mb-4 pt-2 px-1">
+          {isSidebarOpen && <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Views</span>}
+          <button
+            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+            className={`p-1.5 hover:bg-card rounded-sm text-muted-foreground transition-colors ${!isSidebarOpen ? 'mx-auto' : ''}`}
+            title={isSidebarOpen ? 'Collapse' : 'Expand'}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+              style={{ transform: isSidebarOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.3s' }}>
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+        
+        <div className="space-y-0.5 px-1">
+          {TABS.map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              title={tab.label}
+              className={`w-full flex items-center ${
+                isSidebarOpen ? 'justify-between px-2' : 'justify-center'
+              } py-2 rounded-sm text-sm transition-all ${
+                activeTab === tab.key ? 'bg-primary/10 text-primary font-medium' : 'text-muted-foreground hover:bg-card hover:text-foreground'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <tab.icon className="w-3.5 h-3.5 flex-shrink-0" />
+                {isSidebarOpen && <span className="truncate text-xs">{tab.label}</span>}
+              </div>
+              {isSidebarOpen && tab.key === 'alerts' && alerts.length > 0 && (
+                <span className="text-[10px] bg-red-500/20 text-red-400 px-1.5 rounded-sm flex-shrink-0">{alerts.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto scrollbar-thin pb-10 min-w-0">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-5 border-b border-border">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-sm bg-primary/10 border border-primary/20 flex items-center justify-center text-primary flex-shrink-0">
+              <FolderSearch className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-foreground mb-0.5 truncate">{investigation.title}</h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] text-muted-foreground font-mono">{investigation.case_reference}</span>
+                <span className="text-[11px] text-muted-foreground">{new Date(investigation.created_date || Date.now()).toLocaleDateString()}</span>
+              </div>
             </div>
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="text-right">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Investigation Risk</div>
+          <div className="flex items-center gap-2 flex-shrink-0">
             <RiskBadge score={investigation.risk_score || 0} level={investigation.risk_level} />
+            <span className={`text-[10px] px-2 py-1 rounded-sm uppercase tracking-wide ${
+              investigation.status === 'completed' ? 'bg-green-500/10 text-green-400' : 'bg-amber-500/10 text-amber-400'
+            }`}>{investigation.status}</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="ml-2 gap-2">
+                  <Download className="w-4 h-4" /> Export Data
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48 bg-card border-border">
+                <DropdownMenuItem onClick={() => exportToCSV(investigation, transactions)} className="cursor-pointer focus:bg-accent focus:text-accent-foreground">
+                  Export to CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportToJSON(investigation, transactions, alerts, entities)} className="cursor-pointer focus:bg-accent focus:text-accent-foreground">
+                  Export to JSON
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportToPDF(investigation, transactions, alerts)} className="cursor-pointer focus:bg-accent focus:text-accent-foreground">
+                  Export PDF Summary
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-          <span className={`text-[10px] px-3 py-1 rounded-sm uppercase tracking-wide ${investigation.status === 'completed' ? 'bg-green-500/10 text-green-400' : 'bg-amber-500/10 text-amber-400'}`}>{investigation.status}</span>
+        </div>
+
+        {/* Tab Content */}
+        <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+          {activeTab === 'overview' && <OverviewTab investigation={investigation} transactions={transactions} alerts={alerts} entities={entities} statements={statements} chartData={chartData} />}
+          {activeTab === 'transactions' && <TransactionsTab transactions={transactions} />}
+          {activeTab === 'alerts' && <AlertsTab alerts={alerts} transactions={transactions} />}
+          {activeTab === 'risk' && <RiskTab chartData={chartData} />}
+          {activeTab === 'flow' && <FlowTab graphData={graphData} />}
+          {activeTab === 'entities' && <EntitiesTab entities={entities} />}
+          {activeTab === 'timeline' && <TimelineTab alerts={alerts} transactions={transactions} />}
+          {activeTab === 'ai' && <AISummaryTab explanation={aiExplanation} investigation={investigation} />}
+          {activeTab === 'report' && <ReportTab investigation={investigation} transactions={transactions} alerts={alerts} entities={entities} statements={statements} />}
         </div>
       </div>
-
-      {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-border overflow-x-auto scrollbar-thin">
-        {TABS.map(tab => (
-          <button key={tab.key} onClick={() => setActiveTab(tab.key)} className={`flex items-center gap-2 px-4 py-2.5 text-sm whitespace-nowrap border-b-2 transition-colors ${activeTab === tab.key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
-            <tab.icon className="w-3.5 h-3.5" /> {tab.label}
-            {tab.key === 'alerts' && alerts.length > 0 && <span className="text-[10px] bg-red-500/20 text-red-400 px-1.5 rounded-sm">{alerts.length}</span>}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab Content */}
-      {activeTab === 'overview' && <OverviewTab investigation={investigation} transactions={transactions} alerts={alerts} entities={entities} statements={statements} chartData={chartData} />}
-      {activeTab === 'transactions' && <TransactionsTab transactions={transactions} />}
-      {activeTab === 'alerts' && <AlertsTab alerts={alerts} transactions={transactions} />}
-      {activeTab === 'risk' && <RiskTab chartData={chartData} />}
-      {activeTab === 'flow' && <FlowTab transactions={transactions} entities={entities} />}
-      {activeTab === 'entities' && <EntitiesTab entities={entities} />}
-      {activeTab === 'timeline' && <TimelineTab alerts={alerts} transactions={transactions} />}
-      {activeTab === 'query' && <QueryTab investigationId={id} />}
-      {activeTab === 'report' && <ReportTab investigation={investigation} transactions={transactions} alerts={alerts} entities={entities} statements={statements} />}
     </div>
   );
 }
@@ -455,73 +521,161 @@ function RiskTab({ chartData }) {
   );
 }
 
-// ============ FUND FLOW TAB (Custom SVG Graph) ============
-function FlowTab({ transactions, entities }) {
-  const [graph, setGraph] = useState({ nodes: [], edges: [] });
-
-  useEffect(() => {
-    const nodeMap = new Map();
-    const edges = [];
-    transactions.forEach(t => {
-      const from = t.account_id || 'unknown';
-      if (!nodeMap.has(from)) nodeMap.set(from, { id: from, type: 'account', label: from?.substring(0, 12), txns: 0 });
-      nodeMap.get(from).txns++;
-      const ids = t.description?.match(/[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}/g);
-      if (ids) {
-        ids.forEach(upi => {
-          if (!nodeMap.has(upi)) nodeMap.set(upi, { id: upi, type: 'upi', label: upi, txns: 0 });
-          nodeMap.get(upi).txns++;
-          edges.push({ source: from, target: upi, amount: t.amount, direction: t.direction });
-        });
-      }
-    });
-    // Position nodes in a circle
-    const nodes = Array.from(nodeMap.values());
-    const radius = Math.max(120, nodes.length * 15);
-    nodes.forEach((n, i) => {
-      const angle = (i / nodes.length) * 2 * Math.PI;
-      n.x = 250 + radius * Math.cos(angle);
-      n.y = 200 + radius * Math.sin(angle);
-    });
-    setGraph({ nodes, edges });
-  }, [transactions]);
+// ============ FUND FLOW TAB (Graph Intelligence) ============
+function FlowTab({ graphData }) {
+  if (!graphData) return <div className="text-center text-muted-foreground py-20">No graph data — run analysis first</div>;
+  const { graph, insights, laidOut } = graphData;
+  const nodesById = {};
+  laidOut.forEach(n => { nodesById[n.id] = n; });
 
   return (
     <div className="space-y-4">
-      <Panel title="Fund Flow Network Graph" action={<div className="text-xs text-muted-foreground">{graph.nodes.length} nodes · {graph.edges.length} edges</div>}>
-        <div className="p-4">
-          <div className="bg-deep border border-border rounded-sm overflow-auto" style={{ minHeight: 420 }}>
-            <svg width="100%" height="420" viewBox="0 0 500 400">
-              {graph.edges.map((e, i) => {
-                const s = graph.nodes.find(n => n.id === e.source);
-                const t = graph.nodes.find(n => n.id === e.target);
-                if (!s || !t) return null;
-                return <line key={i} x1={s.x} y1={s.y} x2={t.x} y2={t.y} stroke="#00D4FF" strokeWidth={Math.max(0.5, Math.min(4, e.amount / 100000))} strokeOpacity={0.3} markerEnd="url(#arrow)" />;
-              })}
-              {graph.nodes.map(n => (
-                <g key={n.id}>
-                  <circle cx={n.x} cy={n.y} r={n.type === 'account' ? 12 : 8} fill={n.type === 'account' ? '#1E3A5F' : '#0D1B2A'} stroke="#00D4FF" strokeWidth={n.type === 'account' ? 2 : 1} />
-                  <text x={n.x} y={n.y + n.type === 'account' ? 28 : 22} textAnchor="middle" fill="#94A3B8" fontSize="9" fontFamily="monospace">{n.label}</text>
-                </g>
-              ))}
-              <defs>
-                <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#00D4FF" opacity={0.5} /></marker>
-              </defs>
-            </svg>
+      {/* Graph network summary */}
+      <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+        <StatCard icon={Network} label="Total Nodes" value={insights.summary.totalNodes} color="primary" />
+        <StatCard icon={GitBranch} label="Total Edges" value={insights.summary.totalEdges} color="primary" />
+        <StatCard icon={Users} label="Intermediaries" value={insights.summary.intermediaryNodes} color="red" />
+        <StatCard icon={TrendingDown} label="Collectors" value={insights.summary.collectorNodes} color="amber" />
+        <StatCard icon={TrendingUp} label="Distributors" value={insights.summary.distributorNodes} color="amber" />
+        <StatCard icon={Activity} label="Circular Pairs" value={insights.summary.circularPairsCount} color="red" />
+      </div>
+
+      {/* Graph findings */}
+      {insights.findings.length > 0 && (
+        <Panel title="Graph Intelligence Findings">
+          <div className="p-4 space-y-2">
+            {insights.findings.map((f, i) => (
+              <div key={i} className={`p-3 rounded-sm border ${
+                f.severity === 'CRITICAL' ? 'bg-red-500/5 border-red-500/20' : 'bg-amber-500/5 border-amber-500/20'
+              }`}>
+                <div className="flex items-center gap-2 mb-1">
+                  <SeverityBadge severity={f.severity} />
+                  <span className="text-sm font-medium text-foreground">{f.title}</span>
+                </div>
+                <div className="text-xs text-muted-foreground">{f.detail}</div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {/* Interactive Graph Visualization */}
+      <Panel title="Fund Flow Network" action={<div className="text-xs text-muted-foreground">{insights.summary.totalNodes} nodes · {insights.summary.totalEdges} edges</div>}>
+        <div className="p-1">
+          <div className="bg-deep border border-border rounded-sm overflow-hidden" style={{ height: 550, position: 'relative' }}>
+            <ForceGraph2D
+              width={800}
+              height={550}
+              graphData={{
+                nodes: laidOut.map(n => ({ ...n, id: n.id })),
+                links: graph.edges.map(e => ({ source: e.from, target: e.to, amount: e.amount }))
+              }}
+              nodeLabel={n => `${n.label}\nRole: ${n.role.toUpperCase()}`}
+              nodeColor={n => n.roleColor || '#1E3A5F'}
+              nodeRelSize={6}
+              linkColor={() => 'rgba(0, 212, 255, 0.2)'}
+              linkWidth={link => Math.max(0.5, Math.min(4, link.amount / 100000))}
+              linkDirectionalArrowLength={3}
+              linkDirectionalArrowRelPos={1}
+              nodeCanvasObject={(node, ctx, globalScale) => {
+                const label = node.label.substring(0, 15);
+                const fontSize = 12 / globalScale;
+                ctx.font = `${fontSize}px Sans-Serif`;
+                
+                // Draw circle
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.type === 'account' ? 8 : 5, 0, 2 * Math.PI, false);
+                ctx.fillStyle = node.roleColor || '#1E3A5F';
+                ctx.fill();
+                
+                // Add border
+                ctx.lineWidth = 1.5 / globalScale;
+                ctx.strokeStyle = '#00D4FF';
+                ctx.stroke();
+
+                // Draw role label inside
+                if (node.role !== 'normal' && globalScale > 1.5) {
+                   ctx.fillStyle = '#ffffff';
+                   ctx.textAlign = 'center';
+                   ctx.textBaseline = 'middle';
+                   ctx.font = `bold ${fontSize * 0.8}px Sans-Serif`;
+                   const shortRole = node.role === 'intermediary' ? 'INT' : node.role === 'collector' ? 'COL' : node.role === 'distributor' ? 'DST' : '!';
+                   ctx.fillText(shortRole, node.x, node.y);
+                }
+                
+                // Draw name below
+                if (globalScale > 0.8) {
+                  ctx.fillStyle = '#94A3B8';
+                  ctx.textAlign = 'center';
+                  ctx.textBaseline = 'top';
+                  ctx.fillText(label, node.x, node.y + 10);
+                }
+              }}
+            />
+            
+            {/* Legend Overlay */}
+            <div className="absolute bottom-4 left-4 bg-background/90 p-3 rounded-md border border-border text-[10px] text-muted-foreground flex flex-col gap-2 shadow-lg backdrop-blur-sm pointer-events-none">
+              <div className="font-bold text-foreground border-b border-border/50 pb-1 mb-1 uppercase tracking-wider">Node Roles</div>
+              <div className="flex items-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-red-500 mr-2" />Intermediary (INT)</div>
+              <div className="flex items-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-orange-500 mr-2" />Collector (COL)</div>
+              <div className="flex items-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 mr-2" />Distributor (DST)</div>
+              <div className="flex items-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-[#1E3A5F] border border-[#00D4FF] mr-2" />Normal</div>
+            </div>
+            
+            <div className="absolute top-4 left-4 text-xs font-medium text-muted-foreground bg-background/80 px-2 py-1 rounded">
+              Scroll to zoom, drag to pan
+            </div>
           </div>
         </div>
       </Panel>
 
-      <Panel title="Top Fund Flows">
+      {/* Top nodes by centrality */}
+      <Panel title="Top Accounts by Centrality">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-border bg-deep/50"><th className="text-left px-5 py-3 text-xs uppercase text-muted-foreground">From</th><th className="text-left px-5 py-3 text-xs uppercase text-muted-foreground">To</th><th className="text-right px-5 py-3 text-xs uppercase text-muted-foreground">Amount</th></tr></thead>
+            <thead><tr className="border-b border-border bg-deep/50">
+              <th className="text-left px-4 py-2.5 text-xs uppercase text-muted-foreground">Account</th>
+              <th className="text-left px-4 py-2.5 text-xs uppercase text-muted-foreground">Role</th>
+              <th className="text-right px-4 py-2.5 text-xs uppercase text-muted-foreground">In</th>
+              <th className="text-right px-4 py-2.5 text-xs uppercase text-muted-foreground">Out</th>
+              <th className="text-right px-4 py-2.5 text-xs uppercase text-muted-foreground">Total In</th>
+              <th className="text-right px-4 py-2.5 text-xs uppercase text-muted-foreground">Total Out</th>
+              <th className="text-right px-4 py-2.5 text-xs uppercase text-muted-foreground">Centrality</th>
+            </tr></thead>
             <tbody>
-              {graph.edges.sort((a, b) => b.amount - a.amount).slice(0, 20).map((e, i) => (
+              {insights.topByCentrality.map((n, i) => (
                 <tr key={i} className="border-b border-border">
-                  <td className="px-5 py-2.5 font-mono text-xs">{e.source?.substring(0, 20)}</td>
-                  <td className="px-5 py-2.5 font-mono text-xs">{e.target?.substring(0, 20)}</td>
-                  <td className="px-5 py-2.5 text-right font-mono text-xs text-primary">₹{formatINR(e.amount)}</td>
+                  <td className="px-4 py-2 font-mono text-xs">{n.label.substring(0, 22)}</td>
+                  <td className="px-4 py-2"><span className="text-[10px] px-2 py-0.5 rounded-sm" style={{ backgroundColor: n.roleColor + '15', color: n.roleColor }}>{n.roleLabel}</span></td>
+                  <td className="px-4 py-2 text-right text-xs font-mono">{n.inDegree}</td>
+                  <td className="px-4 py-2 text-right text-xs font-mono">{n.outDegree}</td>
+                  <td className="px-4 py-2 text-right text-xs font-mono text-green-400">₹{formatINR(n.totalIn)}</td>
+                  <td className="px-4 py-2 text-right text-xs font-mono text-red-400">₹{formatINR(n.totalOut)}</td>
+                  <td className="px-4 py-2 text-right"><RiskBadge score={n.centrality} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      {/* Top fund flows */}
+      <Panel title="Top Fund Flows by Amount">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-border bg-deep/50">
+              <th className="text-left px-4 py-2.5 text-xs uppercase text-muted-foreground">From</th>
+              <th className="text-left px-4 py-2.5 text-xs uppercase text-muted-foreground">To</th>
+              <th className="text-right px-4 py-2.5 text-xs uppercase text-muted-foreground">Transfers</th>
+              <th className="text-right px-4 py-2.5 text-xs uppercase text-muted-foreground">Total Amount</th>
+            </tr></thead>
+            <tbody>
+              {[...graph.edges].sort((a, b) => b.amount - a.amount).slice(0, 20).map((e, i) => (
+                <tr key={i} className="border-b border-border">
+                  <td className="px-4 py-2 font-mono text-xs">{e.from.substring(0, 22)}</td>
+                  <td className="px-4 py-2 font-mono text-xs">{e.to.substring(0, 22)}</td>
+                  <td className="px-4 py-2 text-right text-xs font-mono">{e.count}</td>
+                  <td className="px-4 py-2 text-right font-mono text-xs text-primary">₹{formatINR(e.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -562,210 +716,124 @@ function EntitiesTab({ entities }) {
 
 // ============ TIMELINE TAB ============
 function TimelineTab({ alerts, transactions }) {
-  const events = alerts.map(a => ({ date: a.created_date, type: 'alert', title: a.rule_name, desc: a.description, severity: a.severity })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  // Build chronological events from both transactions and alerts
+  const events = useMemo(() => {
+    const evts = [];
+    // High-risk or large transactions
+    transactions
+      .filter(t => t.is_suspicious || t.amount >= 500000)
+      .forEach(t => evts.push({
+        date: t.date, type: 'transaction',
+        title: `${t.direction} ₹${formatINRShort(t.amount)}`,
+        desc: t.description?.substring(0, 80) || '',
+        severity: t.risk_score >= 80 ? 'CRITICAL' : t.risk_score >= 50 ? 'HIGH' : 'MEDIUM',
+        account: t.account_id, amount: t.amount, riskScore: t.risk_score,
+      }));
+    // Alerts
+    alerts
+      .filter(a => a.severity === 'CRITICAL' || a.severity === 'HIGH')
+      .forEach(a => evts.push({
+        date: a.created_date || null, type: 'alert',
+        title: a.rule_name, desc: a.description,
+        severity: a.severity, account: a.account_id,
+      }));
+    return evts.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  }, [alerts, transactions]);
+
+  const sevColors = { CRITICAL: '#EF4444', HIGH: '#F97316', MEDIUM: '#F59E0B', LOW: '#10B981' };
+
   return (
     <div className="bg-card border border-border rounded-sm p-5">
+      <div className="text-xs text-muted-foreground mb-4">{events.length} events · Showing suspicious transactions and high-severity alerts chronologically</div>
       <div className="relative">
-        <div className="absolute left-4 top-0 bottom-0 w-px bg-border"></div>
-        {events.map((e, i) => (
-          <div key={i} className="relative flex gap-4 pb-6 pl-12">
-            <div className="absolute left-3 top-1 w-3 h-3 rounded-full border-2 border-primary bg-deep"></div>
+        <div className="absolute left-4 top-0 bottom-0 w-px bg-border" />
+        {events.slice(0, 100).map((e, i) => (
+          <div key={i} className="relative flex gap-4 pb-5 pl-12">
+            <div className="absolute left-3 top-1.5 w-3 h-3 rounded-full border-2 bg-deep"
+              style={{ borderColor: sevColors[e.severity] || '#94A3B8' }} />
             <div className="flex-1">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-sm uppercase font-mono ${
+                  e.type === 'transaction' ? 'bg-primary/10 text-primary' : 'bg-red-500/10 text-red-400'
+                }`}>{e.type === 'transaction' ? 'TXN' : 'ALERT'}</span>
                 <span className="text-sm font-medium text-foreground">{e.title}</span>
                 <SeverityBadge severity={e.severity} />
+                {e.riskScore && <span className="text-[10px] text-muted-foreground font-mono">Risk: {e.riskScore}</span>}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">{e.desc}</div>
-              <div className="text-[10px] text-muted-foreground mt-1 font-mono">{e.date ? new Date(e.date).toLocaleString() : ''}</div>
+              <div className="flex items-center gap-3 mt-1">
+                {e.date && <span className="text-[10px] text-muted-foreground font-mono">{e.date}</span>}
+                {e.account && <span className="text-[10px] text-muted-foreground font-mono">A/C: {e.account}</span>}
+              </div>
             </div>
           </div>
         ))}
         {events.length === 0 && <div className="text-center text-sm text-muted-foreground py-12">No timeline events</div>}
+        {events.length > 100 && <div className="text-center text-xs text-muted-foreground py-3 border-t border-border">Showing first 100 of {events.length} events</div>}
       </div>
     </div>
   );
 }
 
-// ============ QUERY TAB ============
-function QueryTab({ investigationId }) {
-  const [question, setQuestion] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [history, setHistory] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);
-  const [currentAnswer, setCurrentAnswer] = useState(null);
-
-  useEffect(() => {
-    loadSuggestions();
-    loadHistory();
-  }, [investigationId]);
-
-  const loadSuggestions = async () => {
-    try {
-      const data = await fintraceClient.getQuerySuggestions(investigationId);
-      setSuggestions(data.suggestions || []);
-    } catch (e) {
-      console.error('Failed to load suggestions:', e);
-    }
-  };
-
-  const loadHistory = async () => {
-    try {
-      const data = await fintraceClient.getQueryHistory(investigationId);
-      setHistory(data || []);
-    } catch (e) {
-      console.error('Failed to load history:', e);
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!question.trim()) return;
-
-    setLoading(true);
-    try {
-      const response = await fintraceClient.askQuestion(investigationId, question);
-      setCurrentAnswer(response);
-      setHistory([{ ...response, question }, ...history]);
-      setQuestion('');
-    } catch (error) {
-      setCurrentAnswer({
-        answer: `Error: ${error.message}`,
-        citations: [],
-        success: false
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSuggestionClick = (suggestion) => {
-    setQuestion(suggestion.question);
-  };
-
-  const handleFeedback = async (queryId, helpful) => {
-    try {
-      await fintraceClient.submitFeedback(queryId, helpful);
-      // Update local history
-      setHistory(history.map(h => h.id === queryId ? { ...h, helpful } : h));
-    } catch (e) {
-      console.error('Failed to submit feedback:', e);
-    }
-  };
+// ============ AI SUMMARY TAB (Deterministic Explanation) ============
+function AISummaryTab({ explanation, investigation }) {
+  if (!explanation) return (
+    <div className="text-center text-muted-foreground py-20">
+      <BrainCircuit className="w-10 h-10 mx-auto mb-3 opacity-40" />
+      <p className="text-sm">AI explanation will appear after transactions are loaded.</p>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
-      <Panel title="AI Investigation Query" className="min-h-[600px]">
-        <div className="flex gap-4">
-          {/* Chat Area */}
-          <div className="flex-1 space-y-4">
-            {/* Suggestions */}
-            {suggestions.length > 0 && history.length === 0 && (
-              <div className="mb-4">
-                <div className="text-xs text-muted-foreground mb-2">Suggested questions:</div>
-                <div className="flex flex-wrap gap-2">
-                  {suggestions.slice(0, 6).map((suggestion, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => handleSuggestionClick(suggestion)}
-                      className="text-xs px-3 py-1.5 bg-secondary hover:bg-secondary/80 rounded-sm text-secondary-foreground transition-colors"
-                    >
-                      {suggestion.question}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+      {/* Risk Verdict Banner */}
+      <div className="rounded-sm border-2 p-5" style={{ borderColor: explanation.riskVerdict.color, backgroundColor: explanation.riskVerdict.color + '08' }}>
+        <div className="flex items-center gap-3 mb-2">
+          <ShieldAlert className="w-5 h-5" style={{ color: explanation.riskVerdict.color }} />
+          <span className="text-base font-bold" style={{ color: explanation.riskVerdict.color }}>{explanation.riskVerdict.verdict}</span>
+        </div>
+        <p className="text-sm text-muted-foreground leading-relaxed">{explanation.riskVerdict.explanation}</p>
+      </div>
 
-            {/* Current Answer */}
-            {currentAnswer && (
-              <div className="bg-deep/30 border border-border rounded-sm p-4 space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
-                    <MessageSquare className="w-4 h-4 text-primary" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-sm text-foreground whitespace-pre-wrap">{currentAnswer.answer}</div>
-                    {currentAnswer.citations && currentAnswer.citations.length > 0 && (
-                      <div className="mt-3 pt-3 border-t border-border">
-                        <div className="text-xs text-muted-foreground mb-2">Evidence citations:</div>
-                        <div className="flex flex-wrap gap-2">
-                          {currentAnswer.citations.map((citation, idx) => (
-                            <span key={idx} className="text-[10px] px-2 py-0.5 bg-primary/10 text-primary rounded-sm">
-                              {citation.reference}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {currentAnswer.success && (
-                  <div className="flex items-center gap-2 pt-2 border-t border-border">
-                    <button
-                      onClick={() => handleFeedback(currentAnswer.id, true)}
-                      className="text-xs flex items-center gap-1 text-muted-foreground hover:text-green-400 transition-colors"
-                    >
-                      <ThumbsUp className="w-3 h-3" /> Helpful
-                    </button>
-                    <button
-                      onClick={() => handleFeedback(currentAnswer.id, false)}
-                      className="text-xs flex items-center gap-1 text-muted-foreground hover:text-red-400 transition-colors"
-                    >
-                      <ThumbsDown className="w-3 h-3" /> Not helpful
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Input Form */}
-            <form onSubmit={handleSubmit} className="flex gap-2">
-              <input
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask a question about this investigation..."
-                className="flex-1 bg-card border border-border rounded-sm px-4 py-2 text-sm focus:outline-none focus:border-primary"
-                disabled={loading}
-              />
-              <button
-                type="submit"
-                disabled={loading || !question.trim()}
-                className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-sm text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-              >
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                {loading ? 'Thinking...' : 'Ask'}
-              </button>
-            </form>
-          </div>
-
-          {/* History Sidebar */}
-          <div className="w-64 border-l border-border pl-4">
-            <div className="text-xs text-muted-foreground mb-3">Query History</div>
-            <div className="space-y-2 max-h-[500px] overflow-y-auto">
-              {history.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="p-2 bg-deep/20 rounded-sm cursor-pointer hover:bg-deep/30 transition-colors"
-                  onClick={() => {
-                    setCurrentAnswer(item);
-                    setQuestion(item.question);
-                  }}
-                >
-                  <div className="text-xs text-foreground line-clamp-2">{item.question}</div>
-                  <div className="text-[10px] text-muted-foreground mt-1">
-                    {new Date(item.created_at).toLocaleString()}
-                  </div>
-                </div>
-              ))}
-              {history.length === 0 && (
-                <div className="text-xs text-muted-foreground text-center py-4">
-                  No queries yet
-                </div>
-              )}
-            </div>
+      {/* Case Summary */}
+      <Panel title="📋 Case Summary">
+        <div className="p-5">
+          <div className="text-sm text-foreground whitespace-pre-wrap leading-relaxed prose-sm">
+            {explanation.summary.split('\n').map((line, i) => {
+              if (line.startsWith('**')) return <p key={i} className="mb-1" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />;
+              if (!line.trim()) return <br key={i} />;
+              return <p key={i} className="mb-1" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />;
+            })}
           </div>
         </div>
       </Panel>
+
+      {/* Sections */}
+      {explanation.sections.map(section => (
+        <Panel key={section.id} title={section.title}>
+          <div className="p-5">
+            <div className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
+              {section.content.split('\n').map((line, i) => {
+                if (line.startsWith('###')) return <h4 key={i} className="text-sm font-bold text-foreground mt-4 mb-2">{line.replace(/^###\s*/, '')}</h4>;
+                if (line.startsWith('**')) return <p key={i} className="mb-1" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>') }} />;
+                if (line.startsWith('  •') || line.startsWith('  -')) return <div key={i} className="ml-4 text-xs text-muted-foreground mb-0.5">{line.trim()}</div>;
+                if (line.match(/^\d+\./)) return <div key={i} className="mb-1.5" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />;
+                if (line.startsWith('⚠️') || line.startsWith('🔄') || line.startsWith('📤') || line.startsWith('🕵') || line.startsWith('💰') || line.startsWith('🔀')) {
+                  return <div key={i} className="py-1.5 px-3 bg-red-500/5 border-l-2 border-red-500/30 rounded-sm mb-2" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>') }} />;
+                }
+                if (!line.trim()) return <br key={i} />;
+                return <p key={i} className="mb-1" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>') }} />;
+              })}
+            </div>
+          </div>
+        </Panel>
+      ))}
+
+      {/* Note */}
+      <div className="flex items-start gap-2 text-xs text-muted-foreground px-2">
+        <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+        <span>This report is 100% deterministic — every finding is derived from actual transaction data through rule-based analysis. No AI hallucination or invented data.</span>
+      </div>
     </div>
   );
 }

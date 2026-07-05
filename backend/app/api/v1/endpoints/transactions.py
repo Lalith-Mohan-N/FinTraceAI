@@ -56,6 +56,21 @@ async def create_transaction(
     return db_transaction
 
 
+@router.post("/bulk", response_model=List[TransactionRead], status_code=status.HTTP_201_CREATED)
+async def create_transactions_bulk(
+    transactions: List[TransactionCreate],
+    session: Session = Depends(get_session),
+    current_user: User = Depends(lambda: None)  # TODO: Add proper auth
+):
+    """Bulk create transactions."""
+    db_transactions = [Transaction.model_validate(t) for t in transactions]
+    session.add_all(db_transactions)
+    session.commit()
+    for t in db_transactions:
+        session.refresh(t)
+    return db_transactions
+
+
 @router.put("/{transaction_id}", response_model=TransactionRead)
 async def update_transaction(
     transaction_id: int,

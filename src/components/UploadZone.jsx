@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { UploadCloud, FileText, X, FileSpreadsheet, Image as ImageIcon, CheckCircle2, AlertCircle } from 'lucide-react';
 
-const ACCEPTED = ['.pdf', '.csv', '.xlsx', '.xls', '.png', '.jpg', '.jpeg', '.tiff'];
+const ACCEPTED = ['.pdf', '.csv', '.xlsx', '.xls', '.png', '.jpg', '.jpeg', '.tiff', '.mp4', '.avi', '.mov'];
 
 function getFileType(name) {
   const ext = name.split('.').pop().toLowerCase();
@@ -9,12 +9,14 @@ function getFileType(name) {
   if (['csv'].includes(ext)) return 'csv';
   if (['xlsx', 'xls'].includes(ext)) return 'xlsx';
   if (['png', 'jpg', 'jpeg', 'tiff'].includes(ext)) return ext === 'jpeg' ? 'jpg' : ext;
+  if (['mp4', 'avi', 'mov'].includes(ext)) return 'video';
   return 'other';
 }
 
 function FileIcon({ type }) {
   if (['csv', 'xlsx', 'xls'].includes(type)) return <FileSpreadsheet className="w-5 h-5 text-chart-2" />;
   if (['png', 'jpg', 'jpeg', 'tiff'].includes(type)) return <ImageIcon className="w-5 h-5 text-chart-3" />;
+  if (['video'].includes(type)) return <FileText className="w-5 h-5 text-chart-4" />;
   return <FileText className="w-5 h-5 text-primary" />;
 }
 
@@ -83,7 +85,7 @@ export default function UploadZone({ onFilesChange }) {
           {isDragging ? 'Drop files to upload' : 'Drag & drop bank statements here'}
         </p>
         <p className="text-xs text-muted-foreground">
-          or click to browse — PDF, CSV, XLSX, PNG, JPG, TIFF supported
+          or click to browse — PDF, CSV, XLSX, PNG, JPG, MP4 supported
         </p>
       </div>
 

@@ -4,7 +4,9 @@ from app.core.config import settings
 from app.core.database import init_db
 from app.core.neo4j_db import neo4j_conn
 from app.graph.schema import GraphSchema
-from app.api.v1.routers import api_router
+from app.api.v1.routers.api import api_router
+
+
 
 # Create FastAPI app
 app = FastAPI(
